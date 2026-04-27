@@ -1,9 +1,9 @@
 (defpackage system-loader
-  (:use common-lisp)
-  (:export *sources*
-           system-load)
-  (:nicknames clsl sl)
-  (:documentation "Loads ASDF systems and their dependencies."))
+    (:use common-lisp)
+    (:export *software-sources*
+             system-load)
+    (:nicknames clsl sl)
+    (:documentation "Loads ASDF systems and their dependencies."))
 
 (in-package system-loader)
 
@@ -17,19 +17,16 @@
       :documentation "Version control system used by the source.")
      (url
       :initarg :url
-      :documentation "Source location."))
-    (:documentation "Holds source information."))
+      :documentation "Source location.")
+     (description
+      :initarg :description
+      :documentation "Description of the software."))
+    (:documentation "Source location."))
 
 (defmethod print-object ((object source-information) stream)
   "Printing for source information."
   (print-unreadable-object (object stream :type t)
     (format stream "~A" (name object))))
-
-(defmacro define-source-information (name version-control url)
-  `(make-instance (quote source-information)
-                  :name ,name
-                  :version-control ,version-control
-                  :url ,url))
 
 (defgeneric version-control (object)
   (:documentation "Returns the version control system used by the source."))
@@ -50,44 +47,37 @@
   "Returns name of source information object."
   (slot-value object (quote name)))
 
-(defvar *sources* (make-hash-table)
+(defvar *software-sources* (make-hash-table)
   "Source information.")
 
-(load-sources-information)
-
-(defun system-load (system)
+(defun system-load (system-name)
   "Loads a system."
   (cond ((null system) nil)
-        (t (mapcar (function load)
+        (t (mapcar (function asdf:load-system)
                    (asdf:system-depends-on system))
-           (get-source system)
-           (asdf:load-system system))))
+           (get-source system-name)
+           (asdf:load-system system-name))))
 
 (defun get-source (system)
   "Get source of the system."
-  (let ((backend (version-control (gethash system *sources*))))
+  (let* ((source-info (gethash system *software-sources*))
+        (backend (version-control source-info)))
     (case backend
-      (git nil)
+      (git (legit:git-clone (url source-info)))
       (mercurial nil))))
-
-(defun load-sources-information ()
-  "Fills up the source information hash table."
-  (with-open-file (source-config-file (concatenate (uiop:getenv "XDG_CONFIG_HOME") "/common-lisp-system-loader/sources.lisp"))
-    (mapcar (lambda (source-information)
-              (let ((name (first source-information))
-                    (version-control (second source-information))
-                    (url (third source-information)))
-                (setf (gethash name *sources*) (define-source-information name version-control url))))
-            (read source-config-file))))
 
 (defun check-updates ()
   "Checks for updates."
   (quote (check updates called)))
 
-(defun get-source-config-file ()
-  "Returns the pathname of the sources config file."
-  (merge-pathnames
-   "sources.lisp"
-   (let ((path (uiop:getenv "XDG_CONFIG_HOME")))
-     (cond ((null path) (uiop:native-namestring "~/.config/common-lisp-system-loader/"))
-           (t (concatenate (quote string) path "/common-lisp-system-loader/"))))))
+(defun search-system (name)
+  "Returns the system, if found else returns nil."
+  (gethash name *software-sources*))
+
+(defmacro add-software-source (name url &key (version-control (quote git)) description)
+  `(setf (gethash (quote ,name) *software-sources*)
+         (make-instance (quote source-information)
+                        :name (quote ,name)
+                        :version-control (quote ,version-control)
+                        :url ,url
+                        :description ,description)))
