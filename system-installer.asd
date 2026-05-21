@@ -21,4 +21,5 @@
   :version "0.1.0"
   :serial t
   :depends-on (legit)
-  :components ((:file "system-installer")))
+  :components ((:file "package")
+               (:file "system-installer")))
